@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#24133f">
+  <title>Login Admin · Dashboard Analisis TikTok</title>
+  <style>
+    :root {
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #25233a;
+      background: #f5f5fa;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+      -webkit-font-smoothing: antialiased;
+    }
+    * { box-sizing: border-box; }
+    body { display: grid; min-height: 100vh; margin: 0; place-items: center; padding: 24px; }
+    .login-card { width: min(440px, 100%); padding: 32px; border: 1px solid #efedf4; border-radius: 18px; background: white; box-shadow: 0 12px 40px #23134312; }
+    .eyebrow { margin: 0 0 8px; color: #7045c5; font-size: 12px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+    h1 { margin: 0; font-size: 26px; letter-spacing: -.04em; }
+    .intro { margin: 8px 0 24px; color: #77758a; font-size: 14px; line-height: 1.5; }
+    label { display: block; margin: 16px 0 7px; font-size: 13px; font-weight: 650; }
+    input { width: 100%; min-height: 46px; padding: 11px 12px; border: 1px solid #e4e1eb; border-radius: 9px; font: inherit; }
+    input:focus, button:focus-visible, a:focus-visible { outline: 3px solid #cbb8f4; outline-offset: 2px; }
+    button { width: 100%; min-height: 46px; margin-top: 20px; padding: 11px 16px; border: 0; border-radius: 9px; color: white; background: #7045c5; font: inherit; font-weight: 700; cursor: pointer; }
+    button:hover { background: #5733a0; }
+    button:disabled { cursor: not-allowed; opacity: .6; }
+    .reset-button { margin-top: 10px; border: 1px solid #e4e1eb; color: #51466a; background: white; }
+    .reset-button:hover { background: #f5f1fc; }
+    .message { min-height: 22px; margin: 14px 0 0; color: #77758a; font-size: 13px; line-height: 1.5; }
+    .message.error { color: #b4333e; }
+    .back-link { display: inline-block; margin-top: 18px; color: #7045c5; font-size: 14px; font-weight: 650; text-decoration: none; }
+    .back-link:hover { text-decoration: underline; }
+    .footnote { margin: 18px 0 0; color: #77758a; font-size: 12px; line-height: 1.5; }
+    @media (max-width: 480px) { .login-card { padding: 24px; } }
+  </style>
+</head>
+<body>
+  <main class="login-card">
+    <p class="eyebrow">Area admin</p>
+    <h1>Masuk ke dashboard</h1>
+    <p class="intro">Login admin menggunakan email dan kata sandi Firebase. Dashboard tetap dapat dilihat publik.</p>
+    <form id="loginForm">
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="username" required>
+      <label for="password">Kata sandi</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <button id="submitButton" type="submit">Masuk</button>
+      <button id="resetButton" class="reset-button" type="button">Kirim tautan reset kata sandi</button>
+    </form>
+    <p id="message" class="message" role="status" aria-live="polite"></p>
+    <a class="back-link" href="./index.html">Kembali ke dashboard publik</a>
+    <p class="footnote">Pendaftaran publik dinonaktifkan. Akun admin dibuat oleh pemilik proyek Firebase.</p>
+  </main>
+  <script type="module">
+    import {
+      auth,
+      isFirebaseConfigured,
+      onAuthStateChanged,
+      sendPasswordResetEmail,
+      signInWithEmailAndPassword
+    } from "./firebase-client.js";
+
+    const form = document.getElementById("loginForm");
+    const emailInput = document.getElementById("email");
+    const passwordInput = document.getElementById("password");
+    const submitButton = document.getElementById("submitButton");
+    const resetButton = document.getElementById("resetButton");
+    const message = document.getElementById("message");
+
+    function showMessage(text, isError = false) {
+      message.textContent = text;
+      message.classList.toggle("error", isError);
+    }
+
+    function errorMessage(error) {
+      if (error.code === "auth/invalid-credential" || error.code === "auth/wrong-password" || error.code === "auth/user-not-found") {
+        return "Email atau kata sandi tidak cocok.";
+      }
+      if (error.code === "auth/too-many-requests") {
+        return "Terlalu banyak percobaan. Coba lagi beberapa saat.";
+      }
+      if (error.code === "auth/network-request-failed") {
+        return "Koneksi gagal. Periksa internet lalu coba lagi.";
+      }
+      return "Login gagal. Periksa konfigurasi Firebase dan coba lagi.";
+    }
+
+    if (!isFirebaseConfigured) {
+      showMessage("Login belum aktif. Pemilik situs perlu mengisi konfigurasi Firebase terlebih dahulu.", true);
+      submitButton.disabled = true;
+      resetButton.disabled = true;
+    } else {
+      onAuthStateChanged(auth, user => {
+        if (user) window.location.replace("./index.html");
+      }, error => {
+        console.error("Gagal memeriksa status login:", error);
+        showMessage("Status login gagal diperiksa. Muat ulang halaman.", true);
+      });
+
+      form.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (!form.reportValidity()) return;
+        submitButton.disabled = true;
+        showMessage("");
+        try {
+          await signInWithEmailAndPassword(auth, emailInput.value.trim(), passwordInput.value);
+        } catch (error) {
+          console.error("Login Firebase gagal:", error);
+          showMessage(errorMessage(error), true);
+        } finally {
+          submitButton.disabled = false;
+        }
+      });
+
+      resetButton.addEventListener("click", async () => {
+        const email = emailInput.value.trim();
+        if (!email) {
+          emailInput.focus();
+          showMessage("Masukkan email akun admin untuk menerima tautan reset.", true);
+          return;
+        }
+        resetButton.disabled = true;
+        showMessage("");
+        try {
+          await sendPasswordResetEmail(auth, email);
+          showMessage("Jika email terdaftar, tautan reset kata sandi akan dikirim.");
+        } catch (error) {
+          console.error("Permintaan reset kata sandi gagal:", error);
+          showMessage("Tautan reset gagal dikirim. Periksa konfigurasi Firebase dan coba lagi.", true);
+        } finally {
+          resetButton.disabled = false;
+        }
+      });
+    }
+  </script>
+</body>
+</html>

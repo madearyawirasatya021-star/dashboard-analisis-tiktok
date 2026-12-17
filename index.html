@@ -30,6 +30,10 @@
     .eyebrow { margin: 0 0 8px; color: #e8dbff; font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
     header h1 { margin: 0; font-size: clamp(25px, 4vw, 36px); letter-spacing: -.04em; }
     header p:last-child { margin: 10px 0 0; color: #eee8f8; }
+    .account-tools { display: flex; align-items: center; gap: 12px; margin-top: 18px; }
+    .account-tools span { color: #eee8f8; font-size: 13px; }
+    .auth-link { display: inline-flex; align-items: center; min-height: 40px; padding: 8px 14px; border: 1px solid #ffffff70; border-radius: 9px; color: white; font-size: 14px; font-weight: 650; text-decoration: none; }
+    .auth-link:hover { background: #ffffff1a; }
     main { width: min(1160px, 100%); margin: 0 auto; padding: 28px 24px 48px; }
     .toolbar { display: flex; gap: 10px; margin-bottom: 20px; }
     input, select, button { min-height: 44px; border: 1px solid #e4e1eb; border-radius: 9px; font: inherit; }
@@ -67,6 +71,13 @@
     .form input, .form select { width: 100%; }
     .form button { white-space: nowrap; }
     .note { margin: 12px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+    .row-actions { display: flex; gap: 6px; }
+    .row-actions button { min-height: 34px; padding: 6px 9px; font-size: 12px; }
+    .status-message { min-height: 20px; margin: 10px 0 0; color: var(--muted); font-size: 13px; }
+    .status-message.error { color: #b4333e; }
+    .form-actions { display: flex; gap: 8px; }
+    .form-actions button { white-space: nowrap; }
+    .form-card[hidden] { display: none; }
     footer { padding: 0 24px 28px; color: #898698; font-size: 12px; text-align: center; }
     @media (max-width: 850px) {
       .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -92,6 +103,9 @@
     <p class="eyebrow">Dashboard analitik</p>
     <h1>Analisis Konten TikTok</h1>
     <p>Pantau performa konten, interaksi, dan sentimen audiens dalam satu tampilan.</p>
+    <nav class="account-tools" id="accountTools" aria-label="Akun">
+      <a class="auth-link" href="./login.html">Login admin</a>
+    </nav>
   </header>
 
   <main>
@@ -131,15 +145,17 @@
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Judul konten</th><th>Tayangan</th><th>Likes</th><th>Komentar</th><th>Sentimen</th></tr></thead>
+          <thead><tr><th>Judul konten</th><th>Tayangan</th><th>Likes</th><th>Komentar</th><th>Sentimen</th><th id="actionsHeading" hidden>Aksi</th></tr></thead>
           <tbody id="dataTable"></tbody>
         </table>
       </div>
+      <p class="status-message" id="dataStatus" role="status" aria-live="polite"></p>
     </section>
 
-    <section class="card form-card" aria-labelledby="formTitle">
+    <section class="card form-card" id="manageCard" aria-labelledby="formTitle" hidden>
       <h2 id="formTitle">Tambah data konten</h2>
       <form class="form" id="formData">
+        <input id="editingId" type="hidden">
         <input id="judul" placeholder="Judul konten" aria-label="Judul konten" maxlength="120" required>
         <input id="views" type="number" min="0" step="1" placeholder="Tayangan" aria-label="Jumlah tayangan" required>
         <input id="likes" type="number" min="0" step="1" placeholder="Likes" aria-label="Jumlah likes" required>
@@ -147,24 +163,80 @@
         <select id="sentimen" aria-label="Sentimen">
           <option value="Positif">Positif</option><option value="Netral">Netral</option><option value="Negatif">Negatif</option>
         </select>
-        <button type="submit">Tambah data</button>
+        <div class="form-actions">
+          <button type="submit" id="saveData">Tambah data</button>
+          <button type="button" class="secondary-button" id="cancelEdit" hidden>Batal</button>
+        </div>
       </form>
-      <p class="note">Data yang ditambahkan hanya tampil di browser ini dan tidak dibagikan atau disimpan ke server.</p>
+      <p class="note">Perubahan disimpan bersama melalui Firebase dan dapat dilihat semua pengunjung.</p>
     </section>
   </main>
   <footer>Dashboard contoh analisis konten · Data awal merupakan data demonstrasi</footer>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-  <script>
-    const data = [
+  <script type="module">
+    import {
+      addDoc,
+      auth,
+      collection,
+      db,
+      deleteDoc,
+      doc,
+      isFirebaseConfigured,
+      onAuthStateChanged,
+      onSnapshot,
+      signOut,
+      updateDoc
+    } from "./firebase-client.js";
+
+    let data = [
       { judul: "Aksi Membersihkan Lingkungan", views: 12500, likes: 1420, komentar: 186, sentimen: "Positif" },
       { judul: "Tips Mengurangi Sampah Plastik", views: 9800, likes: 870, komentar: 120, sentimen: "Positif" },
       { judul: "Kondisi Sungai Saat Ini", views: 15300, likes: 990, komentar: 260, sentimen: "Netral" },
       { judul: "Fasilitas Umum Kurang Terawat", views: 18600, likes: 760, komentar: 410, sentimen: "Negatif" }
     ];
     const numberFormat = new Intl.NumberFormat("id-ID");
+    const manageCard = document.getElementById("manageCard");
+    const accountTools = document.getElementById("accountTools");
+    const dataStatus = document.getElementById("dataStatus");
+    const actionsHeading = document.getElementById("actionsHeading");
+    const formData = document.getElementById("formData");
+    let signedInUser = null;
     let performanceChart;
     let sentimentChart;
+
+    function setStatus(message, isError = false) {
+      dataStatus.textContent = message;
+      dataStatus.classList.toggle("error", isError);
+    }
+
+    function renderAccountTools(user) {
+      accountTools.replaceChildren();
+      if (!user) {
+        const link = document.createElement("a");
+        link.className = "auth-link";
+        link.href = "./login.html";
+        link.textContent = "Login admin";
+        accountTools.append(link);
+        return;
+      }
+
+      const email = document.createElement("span");
+      email.textContent = `Masuk sebagai ${user.email}`;
+      const button = document.createElement("button");
+      button.className = "secondary-button";
+      button.type = "button";
+      button.textContent = "Keluar";
+      button.addEventListener("click", async () => {
+        try {
+          await signOut(auth);
+        } catch (error) {
+          console.error("Gagal keluar dari akun Firebase:", error);
+          setStatus("Gagal keluar. Silakan coba lagi.", true);
+        }
+      });
+      accountTools.append(email, button);
+    }
 
     function tampilkanData() {
       const keyword = document.getElementById("search").value.trim().toLocaleLowerCase("id-ID");
@@ -183,10 +255,11 @@
 
       const table = document.getElementById("dataTable");
       table.replaceChildren();
+      actionsHeading.hidden = !signedInUser;
       if (hasil.length === 0) {
         const row = table.insertRow();
         const cell = row.insertCell();
-        cell.colSpan = 5;
+        cell.colSpan = signedInUser ? 6 : 5;
         cell.className = "empty-state";
         cell.textContent = "Tidak ada konten yang cocok dengan pencarian.";
       } else {
@@ -199,9 +272,53 @@
           badge.className = `badge badge-${item.sentimen.toLocaleLowerCase("id-ID")}`;
           badge.textContent = item.sentimen;
           row.insertCell().append(badge);
+          if (signedInUser) {
+            const actions = row.insertCell();
+            actions.className = "row-actions";
+            const editButton = document.createElement("button");
+            editButton.type = "button";
+            editButton.className = "secondary-button";
+            editButton.textContent = "Edit";
+            editButton.addEventListener("click", () => mulaiEdit(item));
+            const deleteButton = document.createElement("button");
+            deleteButton.type = "button";
+            deleteButton.textContent = "Hapus";
+            deleteButton.addEventListener("click", () => hapusData(item));
+            actions.append(editButton, deleteButton);
+          }
         });
       }
       buatGrafik(hasil);
+    }
+
+    function mulaiEdit(item) {
+      document.getElementById("editingId").value = item.id;
+      document.getElementById("judul").value = item.judul;
+      document.getElementById("views").value = item.views;
+      document.getElementById("likes").value = item.likes;
+      document.getElementById("komentar").value = item.komentar;
+      document.getElementById("sentimen").value = item.sentimen;
+      document.getElementById("saveData").textContent = "Simpan perubahan";
+      document.getElementById("cancelEdit").hidden = false;
+      manageCard.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    function batalEdit() {
+      formData.reset();
+      document.getElementById("editingId").value = "";
+      document.getElementById("saveData").textContent = "Tambah data";
+      document.getElementById("cancelEdit").hidden = true;
+    }
+
+    async function hapusData(item) {
+      if (!window.confirm(`Hapus konten "${item.judul}"?`)) return;
+      try {
+        await deleteDoc(doc(db, "konten", item.id));
+        setStatus("Konten berhasil dihapus.");
+      } catch (error) {
+        console.error("Gagal menghapus data Firestore:", error);
+        setStatus("Gagal menghapus data. Periksa koneksi dan izin Firebase.", true);
+      }
     }
 
     function buatGrafik(hasil) {
@@ -226,20 +343,40 @@
       });
     }
 
-    document.getElementById("formData").addEventListener("submit", event => {
+    formData.addEventListener("submit", async event => {
       event.preventDefault();
-      const form = event.currentTarget;
-      if (!form.reportValidity()) return;
-      data.push({
+      if (!event.currentTarget.reportValidity()) return;
+      if (!signedInUser || !isFirebaseConfigured) {
+        setStatus("Silakan masuk dengan akun admin untuk mengelola data.", true);
+        return;
+      }
+      const record = {
         judul: document.getElementById("judul").value.trim(),
         views: Number(document.getElementById("views").value),
         likes: Number(document.getElementById("likes").value),
         komentar: Number(document.getElementById("komentar").value),
         sentimen: document.getElementById("sentimen").value
-      });
-      form.reset();
-      tampilkanData();
+      };
+      const editingId = document.getElementById("editingId").value;
+      const saveButton = document.getElementById("saveData");
+      saveButton.disabled = true;
+      try {
+        if (editingId) {
+          await updateDoc(doc(db, "konten", editingId), record);
+          setStatus("Perubahan berhasil disimpan.");
+        } else {
+          await addDoc(collection(db, "konten"), record);
+          setStatus("Konten berhasil ditambahkan.");
+        }
+        batalEdit();
+      } catch (error) {
+        console.error("Gagal menyimpan data Firestore:", error);
+        setStatus("Gagal menyimpan data. Periksa koneksi dan izin Firebase.", true);
+      } finally {
+        saveButton.disabled = false;
+      }
     });
+    document.getElementById("cancelEdit").addEventListener("click", batalEdit);
     document.getElementById("search").addEventListener("input", tampilkanData);
     document.getElementById("filter").addEventListener("change", tampilkanData);
     document.getElementById("resetFilters").addEventListener("click", () => {
@@ -247,7 +384,32 @@
       document.getElementById("filter").value = "";
       tampilkanData();
     });
-    tampilkanData();
+
+    if (isFirebaseConfigured) {
+      data = [];
+      onSnapshot(collection(db, "konten"), snapshot => {
+        data = snapshot.docs.map(record => ({ id: record.id, ...record.data() }));
+        setStatus("");
+        tampilkanData();
+      }, error => {
+        console.error("Gagal memuat data Firestore:", error);
+        setStatus("Data gagal dimuat. Periksa konfigurasi dan aturan keamanan Firebase.", true);
+      });
+      onAuthStateChanged(auth, user => {
+        signedInUser = user;
+        manageCard.hidden = !user;
+        renderAccountTools(user);
+        tampilkanData();
+      }, error => {
+        console.error("Gagal memeriksa status login Firebase:", error);
+        setStatus("Status login gagal diperiksa. Muat ulang halaman.", true);
+      });
+    } else {
+      manageCard.hidden = true;
+      renderAccountTools(null);
+      setStatus("Login dan penyimpanan bersama belum aktif. Lengkapi konfigurasi Firebase terlebih dahulu.");
+      tampilkanData();
+    }
   </script>
 </body>
 </html>
