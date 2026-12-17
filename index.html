@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#24133f">
+  <meta name="description" content="Dashboard interaktif untuk melihat performa konten TikTok dan sentimen komentar.">
+  <title>Dashboard Analisis Konten TikTok</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #25233a;
+      background: #f5f5fa;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+      -webkit-font-smoothing: antialiased;
+      --purple: #7045c5;
+      --muted: #77758a;
+      --line: #eceaf2;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; background: #f5f5fa; }
+    header {
+      color: #fff;
+      padding: 38px max(24px, calc((100% - 1160px) / 2));
+      background: radial-gradient(ellipse at 85% 0%, #e34c9b 0, transparent 38%), linear-gradient(120deg, #24133f, #7545c5);
+    }
+    .eyebrow { margin: 0 0 8px; color: #e8dbff; font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+    header h1 { margin: 0; font-size: clamp(25px, 4vw, 36px); letter-spacing: -.04em; }
+    header p:last-child { margin: 10px 0 0; color: #eee8f8; }
+    main { width: min(1160px, 100%); margin: 0 auto; padding: 28px 24px 48px; }
+    .toolbar { display: flex; gap: 10px; margin-bottom: 20px; }
+    input, select, button { min-height: 44px; border: 1px solid #e4e1eb; border-radius: 9px; font: inherit; }
+    input, select { padding: 10px 12px; color: #25233a; background: #fff; }
+    input:focus, select:focus, button:focus-visible { outline: 3px solid #cbb8f4; outline-offset: 2px; }
+    .toolbar input { flex: 1; min-width: 150px; }
+    button { padding: 10px 16px; border: 0; color: white; background: var(--purple); font-weight: 650; cursor: pointer; transition: background .15s, transform .15s; }
+    button:hover { background: #5733a0; }
+    button:active { transform: translateY(1px); }
+    .secondary-button { border: 1px solid #e4e1eb; color: #51466a; background: white; }
+    .secondary-button:hover { background: #f5f1fc; }
+    .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .card { min-width: 0; padding: 20px; border: 1px solid #efedf4; border-radius: 14px; background: white; box-shadow: 0 5px 20px #23134308; }
+    .stat-label { margin: 0; color: var(--muted); font-size: 13px; font-weight: 600; }
+    .stat-number { margin-top: 9px; color: var(--purple); font-size: clamp(25px, 3vw, 32px); font-weight: 750; letter-spacing: -.04em; }
+    .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 18px; }
+    h2 { margin: 0 0 16px; font-size: 17px; letter-spacing: -.02em; }
+    .chart-wrap { position: relative; height: 270px; }
+    .section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+    .result-count { color: var(--muted); font-size: 12px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th, td { padding: 13px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    th { color: #716d80; background: #faf9fc; font-size: 12px; font-weight: 700; }
+    td { font-size: 14px; }
+    td:first-child { min-width: 230px; white-space: normal; }
+    tbody tr:last-child td { border-bottom: 0; }
+    .badge { display: inline-flex; padding: 5px 9px; border-radius: 999px; font-size: 12px; font-weight: 650; }
+    .badge-positif { color: #087c67; background: #e5f7f1; }
+    .badge-netral { color: #986000; background: #fff4d8; }
+    .badge-negatif { color: #b4333e; background: #ffeaeb; }
+    .empty-state { padding: 28px 12px; color: var(--muted); text-align: center; }
+    .form-card { margin-top: 18px; }
+    .form { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr 1fr auto; gap: 10px; }
+    .form input, .form select { width: 100%; }
+    .form button { white-space: nowrap; }
+    .note { margin: 12px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+    footer { padding: 0 24px 28px; color: #898698; font-size: 12px; text-align: center; }
+    @media (max-width: 850px) {
+      .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .form button { grid-column: 1 / -1; }
+    }
+    @media (max-width: 640px) {
+      header { padding: 30px 20px; }
+      main { padding: 20px 16px 36px; }
+      .toolbar { flex-wrap: wrap; }
+      .toolbar input { flex-basis: 100%; }
+      .toolbar select, .toolbar button { flex: 1; }
+      .charts { grid-template-columns: 1fr; }
+      .chart-wrap { height: 240px; }
+      .card { padding: 16px; }
+      .form { grid-template-columns: 1fr; }
+      .form button { grid-column: auto; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <p class="eyebrow">Dashboard analitik</p>
+    <h1>Analisis Konten TikTok</h1>
+    <p>Pantau performa konten, interaksi, dan sentimen audiens dalam satu tampilan.</p>
+  </header>
+
+  <main>
+    <section class="toolbar" aria-label="Pencarian dan filter">
+      <input type="search" id="search" placeholder="Cari konten..." aria-label="Cari konten">
+      <select id="filter" aria-label="Filter sentimen">
+        <option value="">Semua sentimen</option>
+        <option value="Positif">Positif</option>
+        <option value="Netral">Netral</option>
+        <option value="Negatif">Negatif</option>
+      </select>
+      <button class="secondary-button" id="resetFilters" type="button">Reset filter</button>
+    </section>
+
+    <section class="stats" aria-label="Ringkasan">
+      <article class="card"><p class="stat-label">Total konten</p><div class="stat-number" id="totalKonten">0</div></article>
+      <article class="card"><p class="stat-label">Total tayangan</p><div class="stat-number" id="totalViews">0</div></article>
+      <article class="card"><p class="stat-label">Total likes</p><div class="stat-number" id="totalLikes">0</div></article>
+      <article class="card"><p class="stat-label">Sentimen positif</p><div class="stat-number" id="positif">0%</div></article>
+    </section>
+
+    <section class="charts" aria-label="Grafik analisis">
+      <article class="card">
+        <h2>Performa konten</h2>
+        <div class="chart-wrap"><canvas id="performanceChart" aria-label="Grafik tayangan dan likes" role="img"></canvas></div>
+      </article>
+      <article class="card">
+        <h2>Sentimen konten</h2>
+        <div class="chart-wrap"><canvas id="sentimentChart" aria-label="Grafik jumlah konten per sentimen" role="img"></canvas></div>
+      </article>
+    </section>
+
+    <section class="card" aria-labelledby="tableTitle">
+      <div class="section-heading">
+        <h2 id="tableTitle">Data konten TikTok</h2>
+        <span class="result-count" id="resultCount" aria-live="polite"></span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Judul konten</th><th>Tayangan</th><th>Likes</th><th>Komentar</th><th>Sentimen</th></tr></thead>
+          <tbody id="dataTable"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card form-card" aria-labelledby="formTitle">
+      <h2 id="formTitle">Tambah data konten</h2>
+      <form class="form" id="formData">
+        <input id="judul" placeholder="Judul konten" aria-label="Judul konten" maxlength="120" required>
+        <input id="views" type="number" min="0" step="1" placeholder="Tayangan" aria-label="Jumlah tayangan" required>
+        <input id="likes" type="number" min="0" step="1" placeholder="Likes" aria-label="Jumlah likes" required>
+        <input id="komentar" type="number" min="0" step="1" placeholder="Komentar" aria-label="Jumlah komentar" required>
+        <select id="sentimen" aria-label="Sentimen">
+          <option value="Positif">Positif</option><option value="Netral">Netral</option><option value="Negatif">Negatif</option>
+        </select>
+        <button type="submit">Tambah data</button>
+      </form>
+      <p class="note">Data yang ditambahkan hanya tampil di browser ini dan tidak dibagikan atau disimpan ke server.</p>
+    </section>
+  </main>
+  <footer>Dashboard contoh analisis konten · Data awal merupakan data demonstrasi</footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script>
+    const data = [
+      { judul: "Aksi Membersihkan Lingkungan", views: 12500, likes: 1420, komentar: 186, sentimen: "Positif" },
+      { judul: "Tips Mengurangi Sampah Plastik", views: 9800, likes: 870, komentar: 120, sentimen: "Positif" },
+      { judul: "Kondisi Sungai Saat Ini", views: 15300, likes: 990, komentar: 260, sentimen: "Netral" },
+      { judul: "Fasilitas Umum Kurang Terawat", views: 18600, likes: 760, komentar: 410, sentimen: "Negatif" }
+    ];
+    const numberFormat = new Intl.NumberFormat("id-ID");
+    let performanceChart;
+    let sentimentChart;
+
+    function tampilkanData() {
+      const keyword = document.getElementById("search").value.trim().toLocaleLowerCase("id-ID");
+      const filter = document.getElementById("filter").value;
+      const hasil = data.filter(item => item.judul.toLocaleLowerCase("id-ID").includes(keyword) && (!filter || item.sentimen === filter));
+      const totalViews = hasil.reduce((sum, item) => sum + item.views, 0);
+      const totalLikes = hasil.reduce((sum, item) => sum + item.likes, 0);
+      const totalKomentar = hasil.reduce((sum, item) => sum + item.komentar, 0);
+      const komentarPositif = hasil.filter(item => item.sentimen === "Positif").reduce((sum, item) => sum + item.komentar, 0);
+
+      document.getElementById("totalKonten").textContent = numberFormat.format(hasil.length);
+      document.getElementById("totalViews").textContent = numberFormat.format(totalViews);
+      document.getElementById("totalLikes").textContent = numberFormat.format(totalLikes);
+      document.getElementById("positif").textContent = `${totalKomentar ? Math.round(komentarPositif / totalKomentar * 100) : 0}%`;
+      document.getElementById("resultCount").textContent = `${numberFormat.format(hasil.length)} konten`;
+
+      const table = document.getElementById("dataTable");
+      table.replaceChildren();
+      if (hasil.length === 0) {
+        const row = table.insertRow();
+        const cell = row.insertCell();
+        cell.colSpan = 5;
+        cell.className = "empty-state";
+        cell.textContent = "Tidak ada konten yang cocok dengan pencarian.";
+      } else {
+        hasil.forEach(item => {
+          const row = table.insertRow();
+          [item.judul, numberFormat.format(item.views), numberFormat.format(item.likes), numberFormat.format(item.komentar)].forEach(value => {
+            row.insertCell().textContent = value;
+          });
+          const badge = document.createElement("span");
+          badge.className = `badge badge-${item.sentimen.toLocaleLowerCase("id-ID")}`;
+          badge.textContent = item.sentimen;
+          row.insertCell().append(badge);
+        });
+      }
+      buatGrafik(hasil);
+    }
+
+    function buatGrafik(hasil) {
+      if (performanceChart) performanceChart.destroy();
+      if (sentimentChart) sentimentChart.destroy();
+      performanceChart = new Chart(document.getElementById("performanceChart"), {
+        type: "bar",
+        data: {
+          labels: hasil.map(item => item.judul),
+          datasets: [
+            { label: "Tayangan", data: hasil.map(item => item.views), backgroundColor: "#7950c9", borderRadius: 5 },
+            { label: "Likes", data: hasil.map(item => item.likes), backgroundColor: "#e94d9b", borderRadius: 5 }
+          ]
+        },
+        options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: { callback: value => numberFormat.format(value) } } } }
+      });
+      const jumlahSentimen = ["Positif", "Netral", "Negatif"].map(sentimen => hasil.filter(item => item.sentimen === sentimen).length);
+      sentimentChart = new Chart(document.getElementById("sentimentChart"), {
+        type: "doughnut",
+        data: { labels: ["Positif", "Netral", "Negatif"], datasets: [{ data: jumlahSentimen, backgroundColor: ["#14b8a6", "#f59e0b", "#ef4444"], borderWidth: 0 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom" } }, cutout: "68%" }
+      });
+    }
+
+    document.getElementById("formData").addEventListener("submit", event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      if (!form.reportValidity()) return;
+      data.push({
+        judul: document.getElementById("judul").value.trim(),
+        views: Number(document.getElementById("views").value),
+        likes: Number(document.getElementById("likes").value),
+        komentar: Number(document.getElementById("komentar").value),
+        sentimen: document.getElementById("sentimen").value
+      });
+      form.reset();
+      tampilkanData();
+    });
+    document.getElementById("search").addEventListener("input", tampilkanData);
+    document.getElementById("filter").addEventListener("change", tampilkanData);
+    document.getElementById("resetFilters").addEventListener("click", () => {
+      document.getElementById("search").value = "";
+      document.getElementById("filter").value = "";
+      tampilkanData();
+    });
+    tampilkanData();
+  </script>
+</body>
+</html>
